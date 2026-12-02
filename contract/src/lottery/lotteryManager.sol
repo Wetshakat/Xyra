@@ -51,6 +51,7 @@ contract LotteryManager is ReentrancyGuard, Ownable {
 
     // Principal / prize accounting
     uint256 public totalPrincipal;
+    uint256 public outstandingPrincipalUsers;
     uint256 public prizeAmountRedeemed;
     uint256 public prizeSharesRedeemed;
 
@@ -144,6 +145,13 @@ contract LotteryManager is ReentrancyGuard, Ownable {
 
     function resetRoundState() external onlyOwner {
         if (roundActive) revert LotteryErrors.RoundActive();
+        if (awaitingRandomness) revert LotteryErrors.RoundNotEndedOrAwaiting();
+        if (outstandingPrincipalUsers != 0) {
+            revert LotteryErrors.OutstandingPrincipal();
+        }
+        if (winner != address(0) && !prizeClaimed) {
+            revert LotteryErrors.PrizeNotClaimed();
+        }
 
         delete entries;
 
@@ -153,11 +161,7 @@ contract LotteryManager is ReentrancyGuard, Ownable {
         prizeSharesRedeemed = 0;
         totalPrincipal = 0;
         roundEndTimestamp = 0;
-        awaitingRandomness = false;
         pendingRequestId = 0;
-
-        // Reset tickets
-        nextTicketId = 1;
     }
 
     // Owner can update roundDuration at any time
@@ -180,6 +184,7 @@ contract LotteryManager is ReentrancyGuard, Ownable {
     function shouldStartRound() public view returns (bool) {
         if (roundActive) return false;
         if (awaitingRandomness) return false;
+        if (outstandingPrincipalUsers != 0) return false;
         // ensure previous round cleared
         if (winner != address(0) || prizeClaimed) return false;
         return block.timestamp >= nextRoundStartTime;
@@ -208,6 +213,10 @@ contract LotteryManager is ReentrancyGuard, Ownable {
     // -------------------------------
     function _startRound(uint256 durationSeconds) internal {
         if (roundActive) revert LotteryErrors.RoundActive();
+        if (awaitingRandomness) revert LotteryErrors.RoundNotEndedOrAwaiting();
+        if (outstandingPrincipalUsers != 0) {
+            revert LotteryErrors.OutstandingPrincipal();
+        }
         if (durationSeconds == 0) revert LotteryErrors.InvalidDuration();
         if (winner != address(0) || prizeClaimed)
             revert LotteryErrors.PreviousRoundNotCleaned();
@@ -258,6 +267,11 @@ contract LotteryManager is ReentrancyGuard, Ownable {
         uint256 sharesReceived = sharesAfter - sharesBefore;
         if (sharesReceived == 0) revert LotteryErrors.NoSharesMinted();
 
+        if (principalOf[msg.sender] == 0) {
+            principalClaimed[msg.sender] = false;
+            outstandingPrincipalUsers += 1;
+        }
+
         sharesOf[msg.sender] += sharesReceived;
         principalOf[msg.sender] += amount;
         totalPrincipal += amount;
@@ -304,6 +318,14 @@ contract LotteryManager is ReentrancyGuard, Ownable {
             ? totalAssets - totalPrincipal
             : 0;
 
+        // Retain a small reserve to cover ERC4626 withdrawal rounding.
+        uint256 roundingReserve = outstandingPrincipalUsers;
+        if (prizeAmount > roundingReserve) {
+            prizeAmount -= roundingReserve;
+        } else {
+            prizeAmount = 0;
+        }
+
         address picked = address(0);
         if (entries.length > 0) {
             picked = randomness != 0
@@ -346,6 +368,7 @@ contract LotteryManager is ReentrancyGuard, Ownable {
         principalClaimed[msg.sender] = true;
         principalOf[msg.sender] = 0;
         sharesOf[msg.sender] = 0;
+        outstandingPrincipalUsers -= 1;
 
         VAULT.withdraw(principal, address(this), address(this));
 
@@ -368,6 +391,7 @@ contract LotteryManager is ReentrancyGuard, Ownable {
             principalClaimed[msg.sender] = true;
             principalOf[msg.sender] = 0;
             sharesOf[msg.sender] = 0;
+            outstandingPrincipalUsers -= 1;
 
             VAULT.withdraw(principal, address(this), address(this));
             totalPayout += principal;

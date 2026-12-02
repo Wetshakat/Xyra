@@ -24,4 +24,6 @@ library LotteryErrors {
     error CannotStart();
     error CannotClose();
     error ERC20TransferFailed();
+    error OutstandingPrincipal();
+    error PrizeNotClaimed();
 }
