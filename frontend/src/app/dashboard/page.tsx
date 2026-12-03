@@ -1,311 +1,282 @@
 "use client";
 
-import React from "react";
-import Link from "next/link";
 import { useAccount } from "wagmi";
-import {
-  Ticket,
-  ArrowLeftRight,
-  Trophy,
-  Timer,
-  Users,
-  DollarSign,
-  TrendingUp,
-  Zap,
-  ArrowRight,
-  RefreshCw,
-} from "lucide-react";
-import { formatUnits } from "viem";
-import NetworkGuard from "@/components/NetworkGuard";
-import StatCard from "@/components/StatCard";
+import { useRouter } from "next/navigation";
 import {
   useRoundActive,
   useRoundId,
   useRoundEndTimestamp,
+  useUserTickets,
   useEntryCount,
   useWinner,
-  usePrizeAmountRedeemed,
 } from "../../../hooks/useReadLottery";
-import { useUsdcBalance, useXyraBalance } from "../../../hooks/useTokenBalances";
-import { useVaultTotalAssets, usePrincipalOf } from "../../../hooks/useLotteryActions";
-import { DECIMALS } from "../../config/contracts";
-import Countdown from "../components/Countdown";
+import { useUSDCBalance, useXYRABalance } from "../../../hooks/useTokenBalances";
+import { formatUnits } from "viem";
+import { DECIMALS, BASE_SEPOLIA_EXPLORER } from "../../config/contracts";
+import {
+  Trophy,
+  Ticket,
+  Wallet,
+  Clock,
+  Users,
+  ArrowRight,
+  TrendingUp,
+} from "lucide-react";
+import Link from "next/link";
+
+function StatCard({
+  icon: Icon,
+  label,
+  value,
+  subtext,
+  iconColor = "text-yellow-400",
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  value: string;
+  subtext?: string;
+  iconColor?: string;
+}) {
+  return (
+    <div className="bg-zinc-900 border border-white/10 rounded-lg p-6 hover:border-yellow-400/30 transition-colors">
+      <div className="flex items-start justify-between mb-4">
+        <Icon className={`w-8 h-8 ${iconColor}`} />
+      </div>
+      <div className="text-sm text-gray-400 mb-1">{label}</div>
+      <div className="text-2xl font-bold text-white mb-1">{value}</div>
+      {subtext && <div className="text-xs text-gray-500">{subtext}</div>}
+    </div>
+  );
+}
+
+function ActionCard({
+  title,
+  description,
+  href,
+  icon: Icon,
+  iconColor = "text-yellow-400",
+}: {
+  title: string;
+  description: string;
+  href: string;
+  icon: React.ComponentType<{ className?: string }>;
+  iconColor?: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="bg-zinc-900 border border-white/10 rounded-lg p-6 hover:border-yellow-400/30 hover:bg-zinc-800 transition-all group"
+    >
+      <div className="flex items-start gap-4">
+        <div className="shrink-0">
+          <Icon className={`w-6 h-6 ${iconColor}`} />
+        </div>
+        <div className="flex-1">
+          <h3 className="text-lg font-semibold text-white mb-1">{title}</h3>
+          <p className="text-sm text-gray-400">{description}</p>
+        </div>
+        <ArrowRight className="w-5 h-5 text-gray-500 group-hover:text-yellow-400 group-hover:translate-x-1 transition-all" />
+      </div>
+    </Link>
+  );
+}
 
 export default function DashboardPage() {
   const { address, isConnected } = useAccount();
+  const router = useRouter();
 
-  const { data: roundActive, isLoading: loadingRound, refetch: refetchRound } = useRoundActive();
+  const { data: roundActive } = useRoundActive();
   const { data: roundId } = useRoundId();
   const { data: roundEndTimestamp } = useRoundEndTimestamp();
+  const { data: userTickets } = useUserTickets(address);
   const { data: entryCount } = useEntryCount();
   const { data: winner } = useWinner();
-  const { data: prizeAmount } = usePrizeAmountRedeemed();
-  const { data: usdcBalance } = useUsdcBalance(address);
-  const { data: xyraBalance } = useXyraBalance(address);
-  const { data: vaultAssets } = useVaultTotalAssets();
-  const { data: principalOf } = usePrincipalOf(address);
+  const { data: usdcBalance } = useUSDCBalance(address);
+  const { data: xyraBalance } = useXYRABalance(address);
 
-  const roundEndSec = roundEndTimestamp ? Number(roundEndTimestamp) : 0;
-  const nowSec = Math.floor(Date.now() / 1000);
-  const roundEnded = roundEndSec > 0 && nowSec >= roundEndSec;
+  const timeRemaining = roundEndTimestamp
+    ? Number(roundEndTimestamp) - Math.floor(Date.now() / 1000)
+    : 0;
+  const roundEnded = timeRemaining <= 0 && roundEndTimestamp && roundEndTimestamp > 0n;
 
-  const roundStatus = roundActive
-    ? "Active"
-    : roundEndSec > 0
-    ? "Ended"
-    : "Pending";
+  const userEntryCount = userTickets?.length || 0;
 
-  function refetchAll() {
-    refetchRound();
+  const formatTimeRemaining = (seconds: number) => {
+    if (seconds <= 0) return "Ended";
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const secs = seconds % 60;
+    if (hours > 0) return `${hours}h ${minutes}m`;
+    if (minutes > 0) return `${minutes}m ${secs}s`;
+    return `${secs}s`;
+  };
+
+  if (!isConnected || !address) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 py-24 text-center">
+        <div className="mb-6">
+          <Wallet className="w-16 h-16 text-yellow-400 mx-auto mb-4" />
+        </div>
+        <h1 className="text-3xl font-bold text-white mb-4">
+          Connect Your Wallet
+        </h1>
+        <p className="text-gray-400 mb-8">
+          Please connect your wallet to view your dashboard and participate in
+          the lottery.
+        </p>
+      </div>
+    );
   }
 
   return (
-    <NetworkGuard>
-      <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-white">Dashboard</h1>
-            <p className="text-sm text-gray-500 mt-0.5">
-              XYRA — No-Loss Lottery on Base Sepolia
-            </p>
-          </div>
-          <button
-            onClick={refetchAll}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-gray-400 hover:text-white border border-white/10 rounded hover:bg-white/5 transition-colors"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Refresh
-          </button>
-        </div>
+    <div className="max-w-7xl mx-auto px-4 py-8">
+      <div className="mb-8">
+        <h1 className="text-3xl font-bold text-white mb-2">Dashboard</h1>
+        <p className="text-gray-400">
+          Welcome to XYRA — Track your lottery participation and balances.
+        </p>
+      </div>
 
-        {/* Round status banner */}
-        <div className={`rounded-xl border p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-          roundActive
-            ? "border-yellow-400/30 bg-yellow-400/5"
-            : "border-white/10 bg-white/3"
-        }`}>
-          <div className="flex items-center gap-4">
-            <div className={`w-12 h-12 rounded-full flex items-center justify-center ${
-              roundActive ? "bg-yellow-400/20" : "bg-white/5"
-            }`}>
-              <Ticket className={`w-6 h-6 ${roundActive ? "text-yellow-400" : "text-gray-500"}`} />
+      {/* Lottery Status Banner */}
+      <div className="mb-8 bg-gradient-to-r from-yellow-400/10 via-yellow-400/5 to-transparent border border-yellow-400/20 rounded-lg p-6">
+        <div className="flex items-center justify-between flex-wrap gap-4">
+          <div>
+            <div className="flex items-center gap-2 mb-2">
+              <Trophy className="w-5 h-5 text-yellow-400" />
+              <h2 className="text-xl font-semibold text-white">
+                Round #{roundId?.toString() || "—"}
+              </h2>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-lg font-semibold text-white">
-                  {roundId ? `Round #${roundId.toString()}` : "No Active Round"}
-                </span>
-                <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                  roundActive
-                    ? "bg-green-500/20 text-green-400"
-                    : roundStatus === "Ended"
-                    ? "bg-orange-500/20 text-orange-400"
-                    : "bg-gray-500/20 text-gray-400"
-                }`}>
-                  {roundStatus}
+            <div className="flex items-center gap-6 text-sm">
+              <div>
+                <span className="text-gray-400">Status: </span>
+                <span
+                  className={`font-semibold ${
+                    roundActive
+                      ? "text-green-400"
+                      : roundEnded
+                      ? "text-orange-400"
+                      : "text-gray-400"
+                  }`}
+                >
+                  {roundActive
+                    ? "Active"
+                    : roundEnded
+                    ? "Ended — awaiting winner"
+                    : "Inactive"}
                 </span>
               </div>
-              {roundActive && roundEndTimestamp && (
-                <div className="flex items-center gap-1.5 mt-1 text-sm text-gray-400">
-                  <Timer className="w-3.5 h-3.5" />
-                  <span>Ends in</span>
-                  <Countdown targetTimestamp={Number(roundEndTimestamp)} />
+              {roundActive && (
+                <div className="flex items-center gap-1.5">
+                  <Clock className="w-4 h-4 text-gray-400" />
+                  <span className="text-gray-400">Time left: </span>
+                  <span className="font-mono text-white">
+                    {formatTimeRemaining(timeRemaining)}
+                  </span>
                 </div>
-              )}
-              {!roundActive && roundStatus === "Ended" && (
-                <p className="text-sm text-gray-400 mt-1">
-                  Round ended — waiting for randomness fulfillment
-                </p>
               )}
             </div>
           </div>
           <Link
             href="/lottery"
-            className="flex items-center gap-2 px-4 py-2.5 bg-yellow-400 text-black rounded text-sm font-semibold hover:bg-yellow-300 transition-colors self-start md:self-auto"
+            className="px-6 py-3 bg-yellow-400 text-black rounded-lg font-semibold hover:bg-yellow-300 transition-colors"
           >
-            {roundActive ? "Buy Tickets" : "View Lottery"}
-            <ArrowRight className="w-4 h-4" />
+            Go to Lottery
           </Link>
         </div>
+      </div>
 
-        {/* Stats grid */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <StatCard
-            label="Total Entries"
-            value={entryCount?.toString() ?? "—"}
-            icon={Users}
-            loading={!entryCount && loadingRound}
+      {/* Stats Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        <StatCard
+          icon={Wallet}
+          label="USDC Balance"
+          value={
+            usdcBalance
+              ? parseFloat(
+                  formatUnits(usdcBalance.value, DECIMALS.USDC)
+                ).toFixed(2)
+              : "—"
+          }
+          subtext="Available balance"
+        />
+        <StatCard
+          icon={TrendingUp}
+          label="XYRA Balance"
+          value={
+            xyraBalance
+              ? parseFloat(
+                  formatUnits(xyraBalance.value, DECIMALS.XYRA)
+                ).toFixed(4)
+              : "—"
+          }
+          subtext="Token balance"
+        />
+        <StatCard
+          icon={Ticket}
+          label="Your Entries"
+          value={userEntryCount.toString()}
+          subtext={`In round #${roundId?.toString() || "—"}`}
+          iconColor="text-blue-400"
+        />
+        <StatCard
+          icon={Users}
+          label="Total Entries"
+          value={entryCount?.toString() || "—"}
+          subtext="All participants"
+          iconColor="text-purple-400"
+        />
+      </div>
+
+      {/* Quick Actions */}
+      <div className="mb-8">
+        <h2 className="text-xl font-semibold text-white mb-4">Quick Actions</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <ActionCard
+            icon={Ticket}
+            title="Buy Lottery Tickets"
+            description="Purchase tickets with USDC to enter the current round."
+            href="/lottery"
           />
-          <StatCard
-            label="Prize Pool"
-            value={
-              prizeAmount
-                ? `${formatUnits(prizeAmount, DECIMALS.USDC)} USDC`
-                : "—"
-            }
-            icon={Trophy}
-            accent
-          />
-          <StatCard
-            label="Vault TVL"
-            value={
-              vaultAssets
-                ? `${Number(formatUnits(vaultAssets as bigint, DECIMALS.USDC)).toFixed(2)} USDC`
-                : "—"
-            }
+          <ActionCard
             icon={TrendingUp}
+            title="Swap Tokens"
+            description="Swap USDC and XYRA while earning lottery entries."
+            href="/swap"
+            iconColor="text-blue-400"
           />
-          <StatCard
-            label="Your Principal"
-            value={
-              isConnected && principalOf
-                ? `${formatUnits(principalOf as bigint, DECIMALS.USDC)} USDC`
-                : isConnected ? "0 USDC" : "—"
-            }
-            icon={DollarSign}
-          />
-        </div>
-
-        {/* Winner display */}
-        {winner && winner !== "0x0000000000000000000000000000000000000000" && (
-          <div className="rounded-xl border border-yellow-400/20 bg-yellow-400/5 p-5">
-            <div className="flex items-center gap-2 mb-2">
-              <Trophy className="w-5 h-5 text-yellow-400" />
-              <span className="font-semibold text-yellow-400">Round Winner</span>
-            </div>
-            <p className="text-sm font-mono text-gray-300 break-all">{winner}</p>
-            {winner === address && (
-              <div className="mt-3">
-                <p className="text-sm text-green-400 font-medium mb-2">
-                  🎉 Congratulations! You won this round.
-                </p>
-                <Link
-                  href="/lottery"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-yellow-400 text-black rounded text-sm font-semibold hover:bg-yellow-300 transition-colors"
-                >
-                  Claim Prize
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* User balances */}
-        {isConnected && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-white/8 bg-white/3 p-5">
-              <p className="text-xs text-gray-500 uppercase tracking-wider mb-3">
-                Your Balances
-              </p>
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-full bg-blue-500/20 flex items-center justify-center">
-                      <span className="text-xs font-bold text-blue-400">$</span>
-                    </div>
-                    <span className="text-sm text-gray-300">USDC</span>
-                  </div>
-                  <span className="text-sm font-medium text-white">
-                    {usdcBalance
-                      ? Number(usdcBalance.formatted).toFixed(4)
-                      : "—"}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-full bg-yellow-400/20 flex items-center justify-center">
-                      <span className="text-xs font-bold text-yellow-400">X</span>
-                    </div>
-                    <span className="text-sm text-gray-300">XYRA</span>
-                  </div>
-                  <span className="text-sm font-medium text-white">
-                    {xyraBalance
-                      ? Number(xyraBalance.formatted).toFixed(4)
-                      : "—"}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Quick actions */}
-            <div className="rounded-xl border border-white/8 bg-white/3 p-5">
-              <p className="text-xs text-gray-500 uppercase tracking-wider mb-3">
-                Quick Actions
-              </p>
-              <div className="space-y-2">
-                <Link
-                  href="/lottery"
-                  className="flex items-center justify-between p-3 rounded-lg bg-white/5 hover:bg-white/8 transition-colors group"
-                >
-                  <div className="flex items-center gap-3">
-                    <Ticket className="w-4 h-4 text-yellow-400" />
-                    <span className="text-sm text-gray-300">Buy Tickets</span>
-                  </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-gray-600 group-hover:text-gray-400 transition-colors" />
-                </Link>
-                <Link
-                  href="/swap"
-                  className="flex items-center justify-between p-3 rounded-lg bg-white/5 hover:bg-white/8 transition-colors group"
-                >
-                  <div className="flex items-center gap-3">
-                    <ArrowLeftRight className="w-4 h-4 text-yellow-400" />
-                    <span className="text-sm text-gray-300">Swap Tokens</span>
-                  </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-gray-600 group-hover:text-gray-400 transition-colors" />
-                </Link>
-                <Link
-                  href="/swap"
-                  className="flex items-center justify-between p-3 rounded-lg bg-white/5 hover:bg-white/8 transition-colors group"
-                >
-                  <div className="flex items-center gap-3">
-                    <Zap className="w-4 h-4 text-yellow-400" />
-                    <span className="text-sm text-gray-300">
-                      Swap to Earn Entry
-                    </span>
-                  </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-gray-600 group-hover:text-gray-400 transition-colors" />
-                </Link>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* How it works */}
-        <div className="rounded-xl border border-white/8 bg-white/3 p-6">
-          <h2 className="text-base font-semibold text-white mb-4">How XYRA Works</h2>
-          <div className="grid md:grid-cols-3 gap-6">
-            {[
-              {
-                step: "1",
-                title: "Buy Tickets",
-                desc: "Deposit USDC to receive lottery tickets. Your principal is always redeemable.",
-              },
-              {
-                step: "2",
-                title: "Swap to Earn",
-                desc: "Swap at least 1 USDC through the XYRA pool to earn a free lottery entry.",
-              },
-              {
-                step: "3",
-                title: "Win the Yield",
-                desc: "One winner takes the generated yield. Everyone else claims their principal back.",
-              },
-            ].map(({ step, title, desc }) => (
-              <div key={step} className="flex gap-4">
-                <div className="w-8 h-8 rounded-full bg-yellow-400/10 border border-yellow-400/30 flex items-center justify-center shrink-0 text-yellow-400 font-bold text-sm">
-                  {step}
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-white mb-1">{title}</p>
-                  <p className="text-xs text-gray-500 leading-relaxed">{desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
       </div>
-    </NetworkGuard>
+
+      {/* Winner Section (if round ended) */}
+      {winner && winner !== "0x0000000000000000000000000000000000000000" && (
+        <div className="bg-gradient-to-r from-green-500/10 via-transparent to-transparent border border-green-500/20 rounded-lg p-6">
+          <div className="flex items-start gap-4">
+            <Trophy className="w-8 h-8 text-green-400 shrink-0 mt-1" />
+            <div>
+              <h3 className="text-lg font-semibold text-white mb-2">
+                Round Winner Announced!
+              </h3>
+              <p className="text-gray-400 mb-2">
+                Winner address:{" "}
+                <a
+                  href={`${BASE_SEPOLIA_EXPLORER}/address/${winner}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-yellow-400 hover:underline font-mono"
+                >
+                  {winner}
+                </a>
+              </p>
+              {winner.toLowerCase() === address.toLowerCase() && (
+                <p className="text-green-400 font-semibold">
+                  🎉 Congratulations! You won this round!
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

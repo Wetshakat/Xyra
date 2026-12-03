@@ -127,7 +127,7 @@ const WinnerSection: React.FC<WinnerSectionProps> = ({
                     {parseFloat(
                       formatUnits(expectedRefundAmount, 6)
                     ).toFixed(4)}{" "}
-                    ETH
+                    USDC
                   </strong>
                 </div>
                 <button

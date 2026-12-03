@@ -218,11 +218,6 @@ export function useSwapWrite() {
   const { isLoading: waitingSwap, isSuccess: swapConfirmed } =
     useWaitForTransactionReceipt({ hash: swapTxHash });
 
-  // Permit2 current allowance check
-  const tokenIn = "usdcToXyra"
-    ? CONTRACTS.USDC
-    : CONTRACTS.XYRA;
-
   function reset() {
     setStep("idle");
     setErrorMsg(null);

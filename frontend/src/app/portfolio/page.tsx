@@ -1,328 +1,299 @@
 "use client";
 
-import React from "react";
 import { useAccount } from "wagmi";
-import {
-  Wallet,
-  Ticket,
-  Zap,
-  Trophy,
-  DollarSign,
-  RefreshCw,
-  ExternalLink,
-  CheckCircle2,
-  AlertCircle,
-} from "lucide-react";
 import { formatUnits } from "viem";
-import Link from "next/link";
-import NetworkGuard from "@/components/NetworkGuard";
-import WalletRequired from "@/components/WalletRequired";
-import StatCard from "@/components/StatCard";
 import {
   useRoundId,
   useRoundActive,
-  useWinner,
-  usePrizeAmountRedeemed,
-  usePrizeClaimed,
   useUserTickets,
   useExpectedRefund,
+  useWinner,
+  usePrizeClaimed,
 } from "../../../hooks/useReadLottery";
-import { usePrincipalOf, usePrincipalClaimed } from "../../../hooks/useLotteryActions";
-import { useUsdcBalance, useXyraBalance } from "../../../hooks/useTokenBalances";
-import { useSwapVolume, useEntryAwarded, useVolumeThreshold } from "../../../hooks/useSwapToEarn";
+import { useUSDCBalance, useXYRABalance } from "../../../hooks/useTokenBalances";
 import {
-  CONTRACTS,
-  DECIMALS,
-  BASE_SEPOLIA_EXPLORER,
-  SWAP_VOLUME_THRESHOLD,
-} from "../../config/contracts";
+  useSwapVolume,
+  useEntryAwarded,
+  useVolumeThreshold,
+} from "../../../hooks/useSwapToEarn";
+import { DECIMALS, BASE_SEPOLIA_EXPLORER, CONTRACTS } from "../../config/contracts";
+import {
+  Briefcase,
+  Wallet,
+  Ticket,
+  TrendingUp,
+  Trophy,
+  ExternalLink,
+  CheckCircle,
+  Copy,
+} from "lucide-react";
+import { useState } from "react";
+
+function BalanceCard({
+  icon: Icon,
+  label,
+  amount,
+  symbol,
+  iconColor = "text-yellow-400",
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  amount: string;
+  symbol: string;
+  iconColor?: string;
+}) {
+  return (
+    <div className="bg-zinc-900 border border-white/10 rounded-lg p-6 hover:border-white/20 transition-colors">
+      <div className="flex items-start justify-between mb-4">
+        <Icon className={`w-7 h-7 ${iconColor}`} />
+      </div>
+      <div className="text-sm text-gray-400 mb-1">{label}</div>
+      <div className="text-2xl font-bold text-white">{amount}</div>
+      <div className="text-xs text-gray-500 mt-1">{symbol}</div>
+    </div>
+  );
+}
 
 export default function PortfolioPage() {
   const { address, isConnected } = useAccount();
+  const [copied, setCopied] = useState(false);
 
-  // Lottery state
+  const { data: usdcBalance } = useUSDCBalance(address);
+  const { data: xyraBalance } = useXYRABalance(address);
   const { data: roundId } = useRoundId();
   const { data: roundActive } = useRoundActive();
-  const { data: winner } = useWinner();
-  const { data: prizeAmount } = usePrizeAmountRedeemed();
-  const { data: prizeClaimed } = usePrizeClaimed();
-  const { data: userTickets, refetch: refetchTickets } = useUserTickets(address);
+  const { data: userTickets } = useUserTickets(address);
   const { data: expectedRefund } = useExpectedRefund(address);
-
-  // Principal
-  const { data: principalOf } = usePrincipalOf(address);
-  const { data: principalClaimed } = usePrincipalClaimed(address);
-
-  // Balances
-  const { data: usdcBalance, refetch: refetchUsdc } = useUsdcBalance(address);
-  const { data: xyraBalance, refetch: refetchXyra } = useXyraBalance(address);
-
-  // Swap-to-earn
-  const { data: rawVolume } = useSwapVolume(roundId, address);
-  const { data: rawThreshold } = useVolumeThreshold();
+  const { data: winner } = useWinner();
+  const { data: prizeClaimed } = usePrizeClaimed();
+  const { data: volumeThreshold } = useVolumeThreshold();
+  const { data: swapVolume } = useSwapVolume(roundId, address);
   const { data: entryAwarded } = useEntryAwarded(roundId, address);
 
-  const volumeAccumulated = rawVolume ? (rawVolume as bigint) : 0n;
-  const threshold = rawThreshold ? (rawThreshold as bigint) : SWAP_VOLUME_THRESHOLD;
-  const thresholdUsdc = Number(formatUnits(threshold, DECIMALS.USDC));
-  const volumeUsdc = Number(formatUnits(volumeAccumulated, DECIMALS.USDC));
-  const progressPct = Math.min(100, (volumeUsdc / thresholdUsdc) * 100);
-  const hasEarned = entryAwarded === true;
-
-  const userPrincipal = principalOf ? (principalOf as bigint) : null;
   const isWinner =
     winner &&
-    winner !== "0x0000000000000000000000000000000000000000" &&
     address &&
-    winner.toLowerCase() === address.toLowerCase();
+    winner.toLowerCase() === address.toLowerCase() &&
+    winner !== "0x0000000000000000000000000000000000000000";
 
-  const canClaimPrize = isWinner && !prizeClaimed && !roundActive;
-  const canClaimPrincipal =
-    !roundActive &&
-    userPrincipal !== null &&
-    userPrincipal !== undefined &&
-    userPrincipal > 0n &&
-    !principalClaimed;
+  const copyAddress = () => {
+    if (!address) return;
+    navigator.clipboard.writeText(address);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
 
-  function refetchAll() {
-    refetchTickets();
-    refetchUsdc();
-    refetchXyra();
+  if (!isConnected || !address) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-24 text-center">
+        <Briefcase className="w-16 h-16 text-yellow-400 mx-auto mb-4" />
+        <h1 className="text-3xl font-bold text-white mb-4">
+          Connect to View Portfolio
+        </h1>
+        <p className="text-gray-400">
+          Please connect your wallet to view your portfolio.
+        </p>
+      </div>
+    );
   }
 
   return (
-    <NetworkGuard>
-      <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between">
+    <div className="max-w-6xl mx-auto px-4 py-8">
+      <div className="mb-8">
+        <h1 className="text-3xl font-bold text-white mb-2">Portfolio</h1>
+        <p className="text-gray-400">
+          View your balances, lottery participation, and swap-to-earn progress.
+        </p>
+      </div>
+
+      {/* Wallet Address */}
+      <div className="bg-zinc-900 border border-white/10 rounded-lg p-6 mb-8">
+        <div className="flex items-center justify-between flex-wrap gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-white">Portfolio</h1>
-            <p className="text-sm text-gray-500 mt-0.5">
-              {address
-                ? `${address.slice(0, 6)}…${address.slice(-4)}`
-                : "Your on-chain activity summary"}
-            </p>
+            <div className="text-sm text-gray-400 mb-1">Connected Wallet</div>
+            <div className="font-mono text-white text-lg">{address}</div>
           </div>
-          <div className="flex items-center gap-2">
-            {address && (
-              <a
-                href={`${BASE_SEPOLIA_EXPLORER}/address/${address}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-300 transition-colors"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                Explorer
-              </a>
-            )}
+          <div className="flex gap-2">
             <button
-              onClick={refetchAll}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-gray-400 hover:text-white border border-white/10 rounded hover:bg-white/5 transition-colors"
+              onClick={copyAddress}
+              className="px-4 py-2 bg-zinc-800 border border-white/10 rounded-lg text-sm font-medium text-white hover:bg-zinc-700 transition-colors flex items-center gap-2"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Refresh
+              {copied ? <CheckCircle className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              {copied ? "Copied!" : "Copy"}
             </button>
+            <a
+              href={`${BASE_SEPOLIA_EXPLORER}/address/${address}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2 bg-zinc-800 border border-white/10 rounded-lg text-sm font-medium text-white hover:bg-zinc-700 transition-colors flex items-center gap-2"
+            >
+              <ExternalLink className="w-4 h-4" />
+              Explorer
+            </a>
           </div>
         </div>
+      </div>
 
-        {!isConnected ? (
-          <WalletRequired message="Connect your wallet to see your portfolio." />
-        ) : (
-          <>
-            {/* Balances */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <StatCard
-                label="USDC Balance"
-                value={
-                  usdcBalance
-                    ? `${Number(usdcBalance.formatted).toFixed(4)}`
-                    : "0"
-                }
-                icon={DollarSign}
-                sub="USDC"
-              />
-              <StatCard
-                label="XYRA Balance"
-                value={
-                  xyraBalance
-                    ? `${Number(xyraBalance.formatted).toFixed(4)}`
-                    : "0"
-                }
-                icon={Wallet}
-                sub="XYRA"
-              />
-              <StatCard
-                label="Lottery Tickets"
-                value={userTickets?.length ?? 0}
-                icon={Ticket}
-                sub={`Round #${roundId?.toString() ?? "—"}`}
-              />
-              <StatCard
-                label="Principal in Vault"
-                value={
-                  userPrincipal && userPrincipal > 0n
-                    ? `${formatUnits(userPrincipal, DECIMALS.USDC)}`
-                    : "0"
-                }
-                icon={DollarSign}
-                sub="USDC"
-                accent
-              />
+      {/* Token Balances */}
+      <div className="mb-8">
+        <h2 className="text-xl font-semibold text-white mb-4">Token Balances</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <BalanceCard
+            icon={Wallet}
+            label="USDC Balance"
+            amount={
+              usdcBalance
+                ? parseFloat(formatUnits(usdcBalance.value, DECIMALS.USDC)).toFixed(4)
+                : "—"
+            }
+            symbol="USDC"
+            iconColor="text-blue-400"
+          />
+          <BalanceCard
+            icon={TrendingUp}
+            label="XYRA Balance"
+            amount={
+              xyraBalance
+                ? parseFloat(formatUnits(xyraBalance.value, DECIMALS.XYRA)).toFixed(4)
+                : "—"
+            }
+            symbol="XYRA"
+            iconColor="text-yellow-400"
+          />
+        </div>
+      </div>
+
+      {/* Lottery Participation */}
+      <div className="mb-8">
+        <h2 className="text-xl font-semibold text-white mb-4">
+          Lottery Participation
+        </h2>
+        <div className="bg-zinc-900 border border-white/10 rounded-lg p-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <div className="flex items-center gap-2 mb-4">
+                <Ticket className="w-5 h-5 text-purple-400" />
+                <span className="font-semibold text-white">
+                  Round #{roundId?.toString() || "—"}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded text-xs font-semibold ${
+                    roundActive
+                      ? "bg-green-500/10 text-green-400"
+                      : "bg-gray-500/10 text-gray-400"
+                  }`}
+                >
+                  {roundActive ? "Active" : "Inactive"}
+                </span>
+              </div>
+              <div className="space-y-3">
+                <div className="flex justify-between">
+                  <span className="text-sm text-gray-400">Your Tickets</span>
+                  <span className="text-sm font-semibold text-white">
+                    {userTickets?.length || 0}
+                  </span>
+                </div>
+                {expectedRefund && expectedRefund > 0n && (
+                  <div className="flex justify-between">
+                    <span className="text-sm text-gray-400">Claimable Principal</span>
+                    <span className="text-sm font-semibold text-white">
+                      {parseFloat(formatUnits(expectedRefund, DECIMALS.USDC)).toFixed(4)} USDC
+                    </span>
+                  </div>
+                )}
+                {isWinner && (
+                  <div className="p-3 bg-green-500/10 border border-green-500/30 rounded-lg">
+                    <div className="flex items-center gap-2 text-green-400">
+                      <Trophy className="w-5 h-5" />
+                      <span className="font-semibold">You are the winner!</span>
+                    </div>
+                    {prizeClaimed && (
+                      <div className="text-xs text-gray-400 mt-1">Prize claimed ✓</div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Swap-to-earn progress */}
-            <div className={`rounded-xl border p-5 ${
-              hasEarned
-                ? "border-green-500/30 bg-green-500/5"
-                : "border-yellow-400/20 bg-yellow-400/5"
-            }`}>
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <Zap className={`w-4 h-4 ${hasEarned ? "text-green-400" : "text-yellow-400"}`} />
-                  <span className="text-sm font-medium text-white">
-                    Swap-to-Earn Progress
-                  </span>
-                  <span className="text-xs text-gray-500">
-                    Round #{roundId?.toString() ?? "—"}
+            <div>
+              <div className="flex items-center gap-2 mb-4">
+                <TrendingUp className="w-5 h-5 text-blue-400" />
+                <span className="font-semibold text-white">Swap-to-Earn Progress</span>
+              </div>
+              <div className="space-y-3">
+                <div className="flex justify-between">
+                  <span className="text-sm text-gray-400">Swap Volume (this round)</span>
+                  <span className="text-sm font-semibold text-white">
+                    {swapVolume
+                      ? `${parseFloat(formatUnits(swapVolume, DECIMALS.USDC)).toFixed(4)} USDC`
+                      : "0 USDC"}
                   </span>
                 </div>
-                {hasEarned ? (
-                  <div className="flex items-center gap-1.5 text-xs text-green-400">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Entry earned
-                  </div>
-                ) : (
-                  <span className="text-xs text-gray-500">
-                    {progressPct.toFixed(0)}%
+                <div className="flex justify-between">
+                  <span className="text-sm text-gray-400">Required Volume</span>
+                  <span className="text-sm font-semibold text-white">
+                    {volumeThreshold
+                      ? `${parseFloat(formatUnits(volumeThreshold, DECIMALS.USDC)).toFixed(2)} USDC`
+                      : "—"}
                   </span>
+                </div>
+                {entryAwarded && roundActive && (
+                  <div className="p-3 bg-purple-500/10 border border-purple-500/30 rounded-lg">
+                    <div className="flex items-center gap-2 text-purple-400">
+                      <CheckCircle className="w-5 h-5" />
+                      <span className="font-semibold">Entry earned via swap!</span>
+                    </div>
+                  </div>
                 )}
               </div>
-
-              {hasEarned ? (
-                <p className="text-sm text-green-300">
-                  You earned a lottery entry for this round through qualifying swaps.
-                </p>
-              ) : (
-                <>
-                  <div className="h-2 bg-black/40 rounded-full overflow-hidden mb-2">
-                    <div
-                      className="h-full bg-yellow-400 rounded-full transition-all"
-                      style={{ width: `${progressPct}%` }}
-                    />
-                  </div>
-                  <p className="text-xs text-gray-400">
-                    {volumeUsdc.toFixed(4)} / {thresholdUsdc} USDC qualifying volume
-                  </p>
-                  <Link
-                    href="/swap"
-                    className="inline-flex items-center gap-1.5 mt-2 text-xs text-yellow-400 hover:text-yellow-300"
-                  >
-                    <Zap className="w-3 h-3" />
-                    Swap to earn an entry
-                  </Link>
-                </>
-              )}
             </div>
-
-            {/* Claims */}
-            {(canClaimPrize || canClaimPrincipal || isWinner) && (
-              <div className="rounded-xl border border-yellow-400/20 bg-yellow-400/5 p-5">
-                <div className="flex items-center gap-2 mb-3">
-                  <Trophy className="w-4 h-4 text-yellow-400" />
-                  <span className="text-sm font-semibold text-white">Claimable</span>
-                </div>
-                <div className="space-y-2">
-                  {isWinner && (
-                    <div className="flex items-center justify-between p-3 rounded-lg bg-yellow-400/10">
-                      <span className="text-sm text-yellow-300">🏆 Prize Winner</span>
-                      <span className="text-sm font-medium text-white">
-                        {prizeAmount
-                          ? `${formatUnits(prizeAmount as bigint, DECIMALS.USDC)} USDC`
-                          : "—"}
-                      </span>
-                    </div>
-                  )}
-                  {canClaimPrincipal && (
-                    <div className="flex items-center justify-between p-3 rounded-lg bg-white/5">
-                      <span className="text-sm text-gray-300">Principal Refund</span>
-                      <span className="text-sm font-medium text-white">
-                        {formatUnits(userPrincipal!, DECIMALS.USDC)} USDC
-                      </span>
-                    </div>
-                  )}
-                  <Link
-                    href="/lottery"
-                    className="inline-flex items-center gap-1.5 mt-1 text-xs text-yellow-400 hover:text-yellow-300"
-                  >
-                    Go to Lottery to claim
-                    <ExternalLink className="w-3 h-3" />
-                  </Link>
-                </div>
-              </div>
-            )}
-
-            {/* Ticket list */}
-            {userTickets && userTickets.length > 0 && (
-              <div className="rounded-xl border border-white/10 bg-white/3 p-5">
-                <h2 className="text-sm font-semibold text-white mb-3 flex items-center gap-2">
-                  <Ticket className="w-4 h-4 text-yellow-400" />
-                  Your Tickets
-                </h2>
-                <div className="space-y-1.5">
-                  {userTickets.map((t) => (
-                    <div
-                      key={t.ticketId.toString()}
-                      className="flex items-center justify-between px-4 py-3 rounded-lg bg-black/30 border border-white/5 text-sm"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="text-gray-400">
-                          Ticket #{t.ticketId.toString()}
-                        </span>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-white">
-                          {formatUnits(t.principal, DECIMALS.USDC)} USDC
-                        </p>
-                        <p className="text-xs text-gray-600">
-                          Ends:{" "}
-                          {new Date(Number(t.roundEndTimestamp) * 1000).toLocaleDateString()}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Empty state */}
-            {(!userTickets || userTickets.length === 0) &&
-              !canClaimPrize &&
-              !canClaimPrincipal && (
-                <div className="rounded-xl border border-white/8 p-8 text-center">
-                  <Ticket className="w-10 h-10 text-gray-700 mx-auto mb-3" />
-                  <p className="text-gray-500 text-sm">
-                    No lottery participation yet.
-                  </p>
-                  <div className="flex items-center justify-center gap-4 mt-3">
-                    <Link
-                      href="/lottery"
-                      className="text-xs text-yellow-400 hover:text-yellow-300"
-                    >
-                      Buy tickets
-                    </Link>
-                    <span className="text-gray-700">·</span>
-                    <Link
-                      href="/swap"
-                      className="text-xs text-yellow-400 hover:text-yellow-300"
-                    >
-                      Swap to earn an entry
-                    </Link>
-                  </div>
-                </div>
-              )}
-          </>
-        )}
+          </div>
+        </div>
       </div>
-    </NetworkGuard>
+
+      {/* Quick Links */}
+      <div className="bg-zinc-900 border border-white/10 rounded-lg p-6">
+        <h2 className="text-xl font-semibold text-white mb-4">Quick Links</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <a
+            href={`${BASE_SEPOLIA_EXPLORER}/address/${CONTRACTS.LOTTERY_MANAGER}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between p-4 bg-zinc-800 hover:bg-zinc-700 rounded-lg transition-colors group"
+          >
+            <span className="text-sm text-gray-300">Lottery Manager</span>
+            <ExternalLink className="w-4 h-4 text-gray-500 group-hover:text-yellow-400" />
+          </a>
+          <a
+            href={`${BASE_SEPOLIA_EXPLORER}/address/${CONTRACTS.TOKEN_VAULT}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between p-4 bg-zinc-800 hover:bg-zinc-700 rounded-lg transition-colors group"
+          >
+            <span className="text-sm text-gray-300">Token Vault</span>
+            <ExternalLink className="w-4 h-4 text-gray-500 group-hover:text-yellow-400" />
+          </a>
+          <a
+            href={`${BASE_SEPOLIA_EXPLORER}/address/${CONTRACTS.XYRA_HOOK}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between p-4 bg-zinc-800 hover:bg-zinc-700 rounded-lg transition-colors group"
+          >
+            <span className="text-sm text-gray-300">XYRA Hook</span>
+            <ExternalLink className="w-4 h-4 text-gray-500 group-hover:text-yellow-400" />
+          </a>
+          <a
+            href={`${BASE_SEPOLIA_EXPLORER}/token/${CONTRACTS.XYRA}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between p-4 bg-zinc-800 hover:bg-zinc-700 rounded-lg transition-colors group"
+          >
+            <span className="text-sm text-gray-300">XYRA Token</span>
+            <ExternalLink className="w-4 h-4 text-gray-500 group-hover:text-yellow-400" />
+          </a>
+        </div>
+      </div>
+    </div>
   );
 }
