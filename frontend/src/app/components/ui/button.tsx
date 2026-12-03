@@ -8,14 +8,11 @@ export function SignUpButton() {
   const router = useRouter()
   const { login, logout, ready, authenticated } = usePrivy();
 
- useEffect(()=>{
-   if(ready && authenticated){
-    router.push("/home-page")
-  }
-  // else{
-  //   router.push("/")
-  // }
- },[ready,authenticated])
+ useEffect(() => {
+   if (ready && authenticated) {
+     router.push("/dashboard");
+   }
+ }, [ready, authenticated]);
 
   return (
     <button

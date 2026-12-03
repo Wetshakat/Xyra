@@ -40,10 +40,8 @@ import {
 import { usePrivy } from "@privy-io/react-auth";
 import { SignUpButton } from "../components/ui/button";
 import Countdown from "../components/Countdown";
-import { ToastContainer, toast } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
-
-type Ticket = {
+import { toast } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';type Ticket = {
   ticketId: bigint;
   roundEndTimestamp: bigint;
   principal: bigint;
@@ -284,7 +282,6 @@ export default function HomePage() {
 
   return (
     <div className="relative flex flex-col min-h-screen font-serif bg-black text-white overflow-hidden">
-      <ToastContainer />
       <div className="absolute inset-0 z-0">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(234,179,8,0.05),transparent_50%)]" />
         <div
@@ -423,6 +420,7 @@ export default function HomePage() {
             isEntryCountLoading={isEntryCountLoading}
             entryCount={entryCount}
             openModal={openModal}
+            currentRoundId={currentRoundId}
           />
         </div>
 

@@ -135,14 +135,14 @@ contract LotteryManagerTest is Test {
         lottery.receiveRandomness(1, generatedRandomness);
 
         assertEq(lottery.winner(), bob);
-        assertEq(lottery.prizeAmountRedeemed(), 50e6);
+        assertEq(lottery.prizeAmountRedeemed(), 50e6 - 2);
 
         uint256 bobInitialBalance = usdc.balanceOf(bob);
 
         vm.prank(bob);
         lottery.claimPrize();
 
-        assertEq(usdc.balanceOf(bob), bobInitialBalance + 250e6); // prize + principal
+        assertEq(usdc.balanceOf(bob), bobInitialBalance + 250e6 - 2); // prize + principal
         assertTrue(lottery.prizeClaimed());
 
         // Alice claims principal
@@ -151,6 +151,78 @@ contract LotteryManagerTest is Test {
         lottery.claimPrincipal();
 
         assertEq(usdc.balanceOf(alice), aliceInitialBalance + 100e6);
+    }
+
+    function testWinnerSelectionAndClaimsWithThreeUsers() public {
+        address carol = address(3);
+        usdc.mint(carol, 1000e6);
+
+        lottery.startRound(60);
+
+        vm.startPrank(alice);
+        usdc.approve(address(lottery), 100e6);
+        lottery.buyTicket(100e6);
+        vm.stopPrank();
+
+        vm.startPrank(bob);
+        usdc.approve(address(lottery), 200e6);
+        lottery.buyTicket(200e6);
+        vm.stopPrank();
+
+        vm.startPrank(carol);
+        usdc.approve(address(lottery), 150e6);
+        lottery.buyTicket(150e6);
+        vm.stopPrank();
+
+        vm.warp(block.timestamp + 61);
+        lottery.closeRound();
+
+        usdc.mint(address(vault), 50e6);
+        randomifier.setRandomness(2);
+
+        uint256 generatedRandomness = randomifier.getRandomness();
+        vm.prank(address(randomifier));
+        lottery.receiveRandomness(1, generatedRandomness);
+
+        assertEq(lottery.winner(), carol);
+        assertEq(lottery.prizeAmountRedeemed(), 50e6 - 3);
+
+        uint256 carolInitialBalance = usdc.balanceOf(carol);
+        vm.prank(carol);
+        lottery.claimPrize();
+        assertEq(usdc.balanceOf(carol), carolInitialBalance + 150e6 + 50e6 - 3);
+
+        uint256 aliceInitialBalance = usdc.balanceOf(alice);
+        vm.prank(alice);
+        lottery.claimPrincipal();
+        assertEq(usdc.balanceOf(alice), aliceInitialBalance + 100e6);
+
+        uint256 bobInitialBalance = usdc.balanceOf(bob);
+        vm.prank(bob);
+        lottery.claimPrincipal();
+        assertEq(usdc.balanceOf(bob), bobInitialBalance + 200e6);
+
+        assertEq(lottery.outstandingPrincipalUsers(), 0);
+    }
+
+    function testRepeatedPurchasesCountUniquePrincipalUsers() public {
+        lottery.startRound(60);
+
+        vm.startPrank(alice);
+        usdc.approve(address(lottery), 200e6);
+        lottery.buyTicket(100e6);
+        lottery.buyTicket(100e6);
+        vm.stopPrank();
+
+        vm.startPrank(bob);
+        usdc.approve(address(lottery), 100e6);
+        lottery.buyTicket(100e6);
+        vm.stopPrank();
+
+        assertEq(lottery.principalOf(alice), 200e6);
+        assertEq(lottery.principalOf(bob), 100e6);
+        assertEq(lottery.outstandingPrincipalUsers(), 2);
+        assertEq(lottery.totalPrincipal(), 300e6);
     }
 
     function testSetRoundDuration() public {

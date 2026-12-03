@@ -25,6 +25,7 @@ interface BuyTicketsSectionProps {
   isEntryCountLoading: boolean;
   entryCount: bigint | undefined;
   openModal: (modalName: ModalName) => void; // FIXED
+  currentRoundId?: bigint;
 }
 
 const BuyTicketsSection: React.FC<BuyTicketsSectionProps> = ({
@@ -37,6 +38,7 @@ const BuyTicketsSection: React.FC<BuyTicketsSectionProps> = ({
   isEntryCountLoading,
   entryCount,
   openModal,
+  currentRoundId,
 }) => (
   <section className="rounded-lg p-6 border border-white font-semibold bg-white/10 text-sm">
     <section className="p-6">
@@ -93,7 +95,7 @@ const BuyTicketsSection: React.FC<BuyTicketsSectionProps> = ({
         <span className="block text-sm text-yellow-400">
           <Hash className="w-4 h-4 inline-block mr-1" /> Round
         </span>
-        <strong className="text-xl">#1</strong>
+        <strong className="text-xl">#{currentRoundId !== undefined ? currentRoundId.toString() : "..."}</strong>
       </div>
 
       <div className="flex flex-col items-center">
