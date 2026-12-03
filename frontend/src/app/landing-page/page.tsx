@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { useAccount, useConnect, useDisconnect } from "wagmi";
@@ -30,11 +30,18 @@ export default function LandingPage() {
 
   function handleLogin() {
     if (authenticated) {
-      router.push("/home-page");
+      router.push("/dashboard");
     } else {
       login();
     }
   }
+
+  // Auto-redirect if already authenticated
+  React.useEffect(() => {
+    if (ready && authenticated) {
+      router.push("/dashboard");
+    }
+  }, [ready, authenticated, router]);
 
   return (
     <div className="relative flex flex-col min-h-screen bg-black text-white overflow-hidden">

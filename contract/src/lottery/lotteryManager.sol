@@ -57,6 +57,12 @@ contract LotteryManager is ReentrancyGuard, Ownable {
 
     // Randomness
     address public randomifier;
+    address public swapHook;
+
+    // A wallet can earn at most one swap-based entry per round.
+    mapping(uint256 => mapping(address => bool)) public swapEntryAwarded;
+
+    event SwapEntryAwarded(uint256 indexed roundId, address indexed user);
     uint256 public pendingRequestId;
     bool public awaitingRandomness;
 
@@ -245,11 +251,34 @@ contract LotteryManager is ReentrancyGuard, Ownable {
         emit LotteryEvents.RandomnessRequested(reqId);
     }
 
+    function setSwapHook(address _swapHook) external onlyOwner {
+        if (_swapHook == address(0)) revert LotteryErrors.ZeroAddress();
+        swapHook = _swapHook;
+    }
+
+    // Called by the configured Uniswap v4 hook after an eligible swap.
+    function addSwapEntry(address user) external onlyActive {
+        if (msg.sender != swapHook) revert("Only swap hook");
+        if (user == address(0)) revert LotteryErrors.ZeroAddress();
+        if (block.timestamp >= roundEndTimestamp) {
+            revert LotteryErrors.RoundNotActive();
+        }
+        if (swapEntryAwarded[roundId][user]) return;
+
+        swapEntryAwarded[roundId][user] = true;
+        entries.push(user);
+
+        emit SwapEntryAwarded(roundId, user);
+    }
+
     // -------------------------------
     // Ticket & Lottery Functions (ERC-20 USDC flow)
     // -------------------------------
     // User must approve this contract to spend USDC before calling buyTicket
     function buyTicket(uint256 amount) external nonReentrant onlyActive {
+        if (block.timestamp >= roundEndTimestamp) {
+            revert LotteryErrors.RoundNotActive();
+        }
         if (amount == 0) revert LotteryErrors.MustSendUSDC();
 
         // Transfer USDC from user to contract
